@@ -1,13 +1,14 @@
 import type { Service, ServiceSummary, Table } from "../types";
 
-const API_BASE =
+export const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000`;
 
 export class ApiError extends Error {}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const isFormData = options?.body instanceof FormData;
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
+    headers: isFormData ? undefined : { "Content-Type": "application/json" },
     ...options,
   });
 
@@ -39,6 +40,7 @@ export const api = {
     capacity: number;
     position_x?: number;
     position_y?: number;
+    is_fixed?: boolean;
   }) =>
     request<Table>("/api/tables", {
       method: "POST",
@@ -52,6 +54,7 @@ export const api = {
       capacity: number;
       position_x: number;
       position_y: number;
+      is_fixed: boolean;
     }>
   ) =>
     request<Table>(`/api/tables/${id}`, {
@@ -73,6 +76,49 @@ export const api = {
 
   closeTable: (id: number) =>
     request<Table>(`/api/tables/${id}/close`, { method: "POST" }),
+
+  // Reservations (never change table status)
+  reserveTable: (
+    id: number,
+    data: { reservation_name: string; party_size?: number | null; note?: string | null }
+  ) =>
+    request<Table>(`/api/tables/${id}/reserve`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  cancelReservation: (id: number) =>
+    request<Table>(`/api/tables/${id}/reserve`, { method: "DELETE" }),
+
+  // Combining tables
+  mergeTables: (tableIds: number[]) =>
+    request<Table[]>(`/api/tables/merge`, {
+      method: "POST",
+      body: JSON.stringify({ table_ids: tableIds }),
+    }),
+
+  splitTable: (id: number) =>
+    request<Table[]>(`/api/tables/${id}/split`, { method: "POST" }),
+
+  // Floor plan background
+  uploadBackground: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ ok: boolean }>(`/api/floor-plan/background`, {
+      method: "POST",
+      body: form,
+    });
+  },
+
+  deleteBackground: () =>
+    request<{ ok: boolean }>(`/api/floor-plan/background`, { method: "DELETE" }),
+
+  checkBackgroundExists: async () => {
+    const res = await fetch(`${API_BASE}/api/floor-plan/background`, {
+      cache: "no-store",
+    });
+    return res.ok;
+  },
 
   // Service
   getCurrentService: () => request<Service | null>("/api/service/current"),

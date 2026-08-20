@@ -12,6 +12,8 @@
   --color-open: #ea580c;
   --color-open-bg: #fff3ea;
   --color-danger: #dc2626;
+  --color-reserved: #9333ea;
+  --color-combined: #2563eb;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08);
   --shadow-modal: 0 20px 40px rgba(0, 0, 0, 0.25);
 }
@@ -116,6 +118,16 @@ body {
   overflow: hidden;
 }
 
+.floor-plan-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0.65;
+}
+
 .table-slot {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -129,20 +141,26 @@ body {
 }
 
 .table-card {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.15rem;
   border-radius: 10px;
   background: white;
   box-shadow: var(--shadow-card);
   border: 2px solid var(--color-closed);
-  padding: 0.5rem;
+  padding: 0.4rem 0.5rem;
   text-align: center;
+  overflow: hidden;
   transition: box-shadow 0.15s ease, transform 0.05s ease;
+}
+
+.table-card > * {
+  max-width: 100%;
 }
 
 .table-dragging {
@@ -160,14 +178,55 @@ body {
   background: var(--color-open-bg);
 }
 
+.table-combined {
+  outline: 2px dashed var(--color-combined);
+  outline-offset: 3px;
+}
+
+.table-selectable {
+  cursor: pointer;
+}
+
+.table-selected {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+.table-card-lock {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  font-size: 0.9rem;
+  background: white;
+  border-radius: 999px;
+  box-shadow: var(--shadow-card);
+  padding: 1px 3px;
+}
+
 .table-card-number {
   font-weight: 700;
-  font-size: 1rem;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .table-card-people {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table-card-reserved {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--color-reserved);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .table-card-name {
@@ -203,11 +262,19 @@ body {
 
 .app-toolbar {
   display: flex;
+  align-items: center;
   gap: 0.75rem;
   padding: 0.9rem 1.5rem;
   background: white;
   border-top: 1px solid var(--color-border);
   flex-shrink: 0;
+}
+
+.combine-hint {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  margin-right: auto;
 }
 
 /* Buttons */
@@ -249,6 +316,10 @@ body {
 .btn-danger {
   background: var(--color-danger);
   color: white;
+}
+
+.btn-block {
+  width: 100%;
 }
 
 .link-btn {
@@ -366,6 +437,31 @@ body {
   margin-top: 0.2rem;
 }
 
+.form-actions-stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.form-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.form-checkbox input {
+  width: 16px;
+  height: 16px;
+}
+
+.modal-hint {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+  margin: 0;
+}
+
 /* Table details */
 
 .details {
@@ -424,6 +520,36 @@ body {
   text-align: center;
   color: var(--color-muted);
   padding: 1.2rem;
+}
+
+.tables-list-combined {
+  font-size: 0.78rem;
+  color: var(--color-combined);
+  font-weight: 600;
+}
+
+.bg-preview {
+  border: 1px dashed var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8fafc;
+}
+
+.bg-preview img {
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  display: block;
+}
+
+.bg-preview-empty {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  padding: 2rem;
 }
 
 .badge {

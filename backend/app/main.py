@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session
 
-from app.api import service, tables
+from app.api import floor_plan, service, tables
 from app.database import engine, init_db
 from app.seed import seed_active_service_if_none, seed_tables_if_empty
 
@@ -32,3 +32,4 @@ def health():
 
 app.include_router(tables.router)
 app.include_router(service.router)
+app.include_router(floor_plan.router)

@@ -8,6 +8,13 @@ export interface TableSession {
   closed_at?: string | null;
 }
 
+export interface Reservation {
+  reservation_name: string;
+  party_size?: number | null;
+  note?: string | null;
+  reserved_at: string;
+}
+
 export interface Table {
   id: number;
   table_number: string;
@@ -15,7 +22,12 @@ export interface Table {
   position_x: number;
   position_y: number;
   status: TableStatus;
+  is_fixed: boolean;
+  group_id?: number | null;
+  effective_capacity: number;
+  combined_table_numbers: string[];
   current_session?: TableSession | null;
+  reservation?: Reservation | null;
 }
 
 export interface Service {

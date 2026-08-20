@@ -19,6 +19,9 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/restaurant
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
     ports:
       - "8000:8000"
     depends_on:
@@ -34,3 +37,4 @@ services:
 
 volumes:
   db_data:
+  uploads_data:

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
+import BackgroundUploadModal from "./components/BackgroundUploadModal";
 import FloorPlan from "./components/FloorPlan";
 import ManageTablesModal from "./components/ManageTablesModal";
-import OpenTableModal from "./components/OpenTableModal";
 import ServiceSummaryModal from "./components/ServiceSummaryModal";
+import TableActionModal from "./components/TableActionModal";
 import TableDetailsModal from "./components/TableDetailsModal";
-import { api } from "./services/api";
+import { API_BASE, api } from "./services/api";
 import type { Service, ServiceSummary, Table } from "./types";
 
 type ModalState =
-  | { type: "open"; table: Table }
+  | { type: "action"; table: Table }
   | { type: "details"; table: Table }
   | { type: "manage" }
   | { type: "summary"; summary: ServiceSummary }
+  | { type: "background" }
   | null;
 
 export default function App() {
@@ -21,6 +23,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
+
+  const [hasBackground, setHasBackground] = useState(false);
+  const [backgroundVersion, setBackgroundVersion] = useState(0);
+
+  const [combineMode, setCombineMode] = useState(false);
+  const [selectedForCombine, setSelectedForCombine] = useState<number[]>([]);
 
   const showBanner = (message: string) => {
     setBanner(message);
@@ -38,25 +46,26 @@ export default function App() {
     if (data) setLastServiceId(data.id);
   }, []);
 
+  const refreshBackground = useCallback(async () => {
+    const exists = await api.checkBackgroundExists();
+    setHasBackground(exists);
+  }, []);
+
   useEffect(() => {
     (async () => {
       try {
-        await Promise.all([refreshTables(), refreshService()]);
+        await Promise.all([refreshTables(), refreshService(), refreshBackground()]);
       } catch (err) {
         showBanner(err instanceof Error ? err.message : "Failed to load data");
       } finally {
         setLoading(false);
       }
     })();
-  }, [refreshTables, refreshService]);
+  }, [refreshTables, refreshService, refreshBackground]);
 
   const handleTableClick = (table: Table) => {
     if (table.status === "CLOSED") {
-      if (!service) {
-        showBanner("No active service. Start a new service to open tables.");
-        return;
-      }
-      setModal({ type: "open", table });
+      setModal({ type: "action", table });
     } else {
       setModal({ type: "details", table });
     }
@@ -79,27 +88,62 @@ export default function App() {
     numberOfPeople: number,
     reservationName: string
   ) => {
-    const updated = await api.openTable(table.id, {
+    await api.openTable(table.id, {
       number_of_people: numberOfPeople,
       reservation_name: reservationName || null,
     });
-    setTables((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    // A combined table's siblings change status too, so re-fetch the full
+    // list rather than patching just the table that was clicked.
+    await refreshTables();
     setModal(null);
   };
 
   const handleCloseTable = async (table: Table) => {
-    const updated = await api.closeTable(table.id);
-    setTables((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    await api.closeTable(table.id);
+    await refreshTables();
     setModal(null);
   };
 
-  const handleAddTable = async (tableNumber: string, capacity: number) => {
+  const handleReserveSubmit = async (
+    table: Table,
+    name: string,
+    partySize: number | null,
+    note: string
+  ) => {
+    await api.reserveTable(table.id, {
+      reservation_name: name,
+      party_size: partySize,
+      note: note || null,
+    });
+    await refreshTables();
+    setModal(null);
+  };
+
+  const handleCancelReservation = async (table: Table) => {
+    await api.cancelReservation(table.id);
+    await refreshTables();
+    setModal(null);
+  };
+
+  const handleSplitFromModal = async (table: Table) => {
+    const updated = await api.splitTable(table.id);
+    await refreshTables();
+    setModal(null);
+    showBanner(`Tables ${updated.map((t) => t.table_number).join(", ")} split apart.`);
+  };
+
+  const handleAddTable = async (
+    tableNumber: string,
+    capacity: number,
+    isFixed: boolean
+  ) => {
     const maxX = tables.reduce((m, t) => Math.max(m, t.position_x), 0);
     await api.createTable({
       table_number: tableNumber,
       capacity,
       position_x: tables.length === 0 ? 50 : Math.min(90, maxX + 15),
       position_y: 30,
+      is_fixed: isFixed,
     });
     await refreshTables();
   };
@@ -107,9 +151,14 @@ export default function App() {
   const handleUpdateTable = async (
     id: number,
     tableNumber: string,
-    capacity: number
+    capacity: number,
+    isFixed: boolean
   ) => {
-    await api.updateTable(id, { table_number: tableNumber, capacity });
+    await api.updateTable(id, {
+      table_number: tableNumber,
+      capacity,
+      is_fixed: isFixed,
+    });
     await refreshTables();
   };
 
@@ -159,6 +208,59 @@ export default function App() {
     }
   };
 
+  // Combine tables
+  const startCombineMode = () => {
+    setCombineMode(true);
+    setSelectedForCombine([]);
+  };
+
+  const cancelCombineMode = () => {
+    setCombineMode(false);
+    setSelectedForCombine([]);
+  };
+
+  const handleToggleSelect = (table: Table) => {
+    setSelectedForCombine((prev) =>
+      prev.includes(table.id)
+        ? prev.filter((id) => id !== table.id)
+        : [...prev, table.id]
+    );
+  };
+
+  const handleConfirmCombine = async () => {
+    if (selectedForCombine.length < 2) {
+      showBanner("Select at least 2 tables to combine");
+      return;
+    }
+    try {
+      const updated = await api.mergeTables(selectedForCombine);
+      await refreshTables();
+      cancelCombineMode();
+      showBanner(
+        `Tables ${updated.map((t) => t.table_number).join(", ")} combined.`
+      );
+    } catch (err) {
+      showBanner(err instanceof Error ? err.message : "Failed to combine tables");
+    }
+  };
+
+  // Background image
+  const handleUploadBackground = async (file: File) => {
+    await api.uploadBackground(file);
+    setBackgroundVersion((v) => v + 1);
+    await refreshBackground();
+  };
+
+  const handleRemoveBackground = async () => {
+    await api.deleteBackground();
+    setBackgroundVersion((v) => v + 1);
+    await refreshBackground();
+  };
+
+  const backgroundUrl = hasBackground
+    ? `${API_BASE}/api/floor-plan/background?v=${backgroundVersion}`
+    : null;
+
   if (loading) {
     return <div className="loading-screen">Loading restaurant floor...</div>;
   }
@@ -198,23 +300,60 @@ export default function App() {
           tables={tables}
           onTableClick={handleTableClick}
           onTableMove={handleTableMove}
+          backgroundUrl={backgroundUrl}
+          combineMode={combineMode}
+          selectedIds={selectedForCombine}
+          onToggleSelect={handleToggleSelect}
         />
       </main>
 
       <footer className="app-toolbar">
-        <button className="btn btn-secondary" onClick={() => setModal({ type: "manage" })}>
-          Manage Tables
-        </button>
-        <button className="btn btn-secondary" onClick={handleShowSummary}>
-          Service Summary
-        </button>
+        {combineMode ? (
+          <>
+            <span className="combine-hint">
+              Select 2+ closed tables to combine ({selectedForCombine.length} selected)
+            </span>
+            <button className="btn btn-secondary" onClick={cancelCombineMode}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" onClick={handleConfirmCombine}>
+              Combine Selected
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="btn btn-secondary"
+              onClick={() => setModal({ type: "manage" })}
+            >
+              Manage Tables
+            </button>
+            <button className="btn btn-secondary" onClick={startCombineMode}>
+              Combine Tables
+            </button>
+            <button
+              className="btn btn-secondary"
+              onClick={() => setModal({ type: "background" })}
+            >
+              Floor Background
+            </button>
+            <button className="btn btn-secondary" onClick={handleShowSummary}>
+              Service Summary
+            </button>
+          </>
+        )}
       </footer>
 
-      {modal?.type === "open" && (
-        <OpenTableModal
+      {modal?.type === "action" && (
+        <TableActionModal
           table={modal.table}
           onClose={() => setModal(null)}
-          onSubmit={(people, name) => handleOpenSubmit(modal.table, people, name)}
+          onOpen={(people, name) => handleOpenSubmit(modal.table, people, name)}
+          onReserve={(name, partySize, note) =>
+            handleReserveSubmit(modal.table, name, partySize, note)
+          }
+          onCancelReservation={() => handleCancelReservation(modal.table)}
+          onSplit={() => handleSplitFromModal(modal.table)}
         />
       )}
 
@@ -238,6 +377,15 @@ export default function App() {
 
       {modal?.type === "summary" && (
         <ServiceSummaryModal summary={modal.summary} onClose={() => setModal(null)} />
+      )}
+
+      {modal?.type === "background" && (
+        <BackgroundUploadModal
+          currentUrl={backgroundUrl}
+          onClose={() => setModal(null)}
+          onUpload={handleUploadBackground}
+          onRemove={handleRemoveBackground}
+        />
       )}
     </div>
   );

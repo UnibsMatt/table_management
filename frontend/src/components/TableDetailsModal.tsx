@@ -12,6 +12,10 @@ export default function TableDetailsModal({ table, onClose, onCloseTable }: Prop
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const session = table.current_session;
+  const displayNumber =
+    table.combined_table_numbers.length > 1
+      ? table.combined_table_numbers.join(" + ")
+      : table.table_number;
 
   const handleClose = async () => {
     setError(null);
@@ -25,12 +29,12 @@ export default function TableDetailsModal({ table, onClose, onCloseTable }: Prop
   };
 
   return (
-    <Modal title={`Table ${table.table_number}`} onClose={onClose}>
+    <Modal title={`Table ${displayNumber}`} onClose={onClose}>
       <div className="details">
         <div className="details-row">
           <span className="details-label">People</span>
           <span className="details-value">
-            {session?.number_of_people ?? 0} / {table.capacity}
+            {session?.number_of_people ?? 0} / {table.effective_capacity}
           </span>
         </div>
         {session?.reservation_name && (

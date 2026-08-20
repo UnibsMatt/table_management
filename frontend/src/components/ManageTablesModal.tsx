@@ -5,8 +5,13 @@ import Modal from "./Modal";
 interface Props {
   tables: Table[];
   onClose: () => void;
-  onAdd: (tableNumber: string, capacity: number) => Promise<void>;
-  onUpdate: (id: number, tableNumber: string, capacity: number) => Promise<void>;
+  onAdd: (tableNumber: string, capacity: number, isFixed: boolean) => Promise<void>;
+  onUpdate: (
+    id: number,
+    tableNumber: string,
+    capacity: number,
+    isFixed: boolean
+  ) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }
 
@@ -14,9 +19,17 @@ interface FormState {
   id: number | null;
   tableNumber: string;
   capacity: string;
+  isFixed: boolean;
+  originallyFixed: boolean;
 }
 
-const EMPTY_FORM: FormState = { id: null, tableNumber: "", capacity: "4" };
+const EMPTY_FORM: FormState = {
+  id: null,
+  tableNumber: "",
+  capacity: "4",
+  isFixed: false,
+  originallyFixed: false,
+};
 
 export default function ManageTablesModal({
   tables,
@@ -43,6 +56,8 @@ export default function ManageTablesModal({
       id: table.id,
       tableNumber: table.table_number,
       capacity: String(table.capacity),
+      isFixed: table.is_fixed,
+      originallyFixed: table.is_fixed,
     });
     setError(null);
   };
@@ -51,6 +66,10 @@ export default function ManageTablesModal({
     setForm(null);
     setError(null);
   };
+
+  // While a table is (and remains) fixed, only the "fixed" flag itself can
+  // change — number/capacity/position are locked until it's unlocked.
+  const fieldsLocked = !!form && form.originallyFixed && form.isFixed;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,9 +89,9 @@ export default function ManageTablesModal({
     setError(null);
     try {
       if (form.id === null) {
-        await onAdd(form.tableNumber.trim(), capacityNum);
+        await onAdd(form.tableNumber.trim(), capacityNum, form.isFixed);
       } else {
-        await onUpdate(form.id, form.tableNumber.trim(), capacityNum);
+        await onUpdate(form.id, form.tableNumber.trim(), capacityNum, form.isFixed);
       }
       setForm(null);
     } catch (err) {
@@ -83,8 +102,18 @@ export default function ManageTablesModal({
   };
 
   const handleDelete = async (table: Table) => {
+    if (table.is_fixed) {
+      setError(`Table ${table.table_number} is fixed and cannot be deleted`);
+      return;
+    }
     if (table.status === "OPEN") {
       setError(`Table ${table.table_number} is open and cannot be deleted`);
+      return;
+    }
+    if (table.group_id) {
+      setError(
+        `Table ${table.table_number} is combined with other tables — split it first`
+      );
       return;
     }
     if (!window.confirm(`Delete Table ${table.table_number}?`)) return;
@@ -112,6 +141,7 @@ export default function ManageTablesModal({
               type="text"
               value={form.tableNumber}
               onChange={(e) => setForm({ ...form, tableNumber: e.target.value })}
+              disabled={fieldsLocked}
               autoFocus
             />
           </label>
@@ -122,8 +152,23 @@ export default function ManageTablesModal({
               min={1}
               value={form.capacity}
               onChange={(e) => setForm({ ...form, capacity: e.target.value })}
+              disabled={fieldsLocked}
             />
           </label>
+          <label className="form-checkbox">
+            <input
+              type="checkbox"
+              checked={form.isFixed}
+              onChange={(e) => setForm({ ...form, isFixed: e.target.checked })}
+            />
+            <span>Fixed table (position, number and capacity are locked)</span>
+          </label>
+          {fieldsLocked && (
+            <p className="modal-hint">
+              Uncheck &ldquo;Fixed table&rdquo; and save to unlock this table before
+              editing its number or capacity.
+            </p>
+          )}
           <div className="form-actions">
             <button
               type="button"
@@ -146,13 +191,22 @@ export default function ManageTablesModal({
                 <th>Table</th>
                 <th>Capacity</th>
                 <th>Status</th>
+                <th>Fixed</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {sortedTables.map((table) => (
                 <tr key={table.id}>
-                  <td>{table.table_number}</td>
+                  <td>
+                    {table.table_number}
+                    {table.combined_table_numbers.length > 1 && (
+                      <span className="tables-list-combined">
+                        {" "}
+                        (combined: {table.combined_table_numbers.join(", ")})
+                      </span>
+                    )}
+                  </td>
                   <td>{table.capacity}</td>
                   <td>
                     <span
@@ -163,6 +217,7 @@ export default function ManageTablesModal({
                       {table.status}
                     </span>
                   </td>
+                  <td>{table.is_fixed ? "🔒" : ""}</td>
                   <td className="tables-list-actions">
                     <button
                       className="link-btn"
@@ -183,7 +238,7 @@ export default function ManageTablesModal({
               ))}
               {sortedTables.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="tables-list-empty">
+                  <td colSpan={5} className="tables-list-empty">
                     No tables yet.
                   </td>
                 </tr>
