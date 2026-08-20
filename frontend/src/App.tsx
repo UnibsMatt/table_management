@@ -83,6 +83,15 @@ export default function App() {
     }
   };
 
+  const handleToggleLock = async (table: Table) => {
+    try {
+      await api.updateTable(table.id, { is_fixed: !table.is_fixed });
+      await refreshTables();
+    } catch (err) {
+      showBanner(err instanceof Error ? err.message : "Failed to update table");
+    }
+  };
+
   const handleOpenSubmit = async (
     table: Table,
     numberOfPeople: number,
@@ -304,6 +313,7 @@ export default function App() {
           combineMode={combineMode}
           selectedIds={selectedForCombine}
           onToggleSelect={handleToggleSelect}
+          onToggleLock={handleToggleLock}
         />
       </main>
 

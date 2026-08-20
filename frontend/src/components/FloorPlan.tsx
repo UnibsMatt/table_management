@@ -14,6 +14,7 @@ interface Props {
   combineMode?: boolean;
   selectedIds?: number[];
   onToggleSelect?: (table: Table) => void;
+  onToggleLock?: (table: Table) => void;
 }
 
 interface DragState {
@@ -36,6 +37,7 @@ export default function FloorPlan({
   combineMode = false,
   selectedIds = [],
   onToggleSelect,
+  onToggleLock,
 }: Props) {
   const floorRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -161,6 +163,7 @@ export default function FloorPlan({
               isDragging={isDragging}
               selectable={selectable}
               selected={selected}
+              onToggleLock={combineMode ? undefined : onToggleLock}
             />
           </div>
         );
